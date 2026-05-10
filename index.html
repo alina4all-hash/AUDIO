@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <meta name="theme-color" content="#7F77DD">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Cititor Cărți">
+  <title>Cititor Cărți 🇷🇴</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --purple:#7F77DD; --purple-dark:#534AB7;
+      --bg:#ffffff; --bg2:#f7f7f5; --bg3:#eeede6;
+      --text:#1a1a1a; --text2:#555550; --text3:#999990;
+      --border:rgba(0,0,0,0.11); --border2:rgba(0,0,0,0.20);
+      --radius:10px; --radius-lg:16px;
+    }
+    @media(prefers-color-scheme:dark){
+      :root{--bg:#1c1c1e;--bg2:#2c2c2e;--bg3:#3a3a3c;--text:#f0f0ee;--text2:#aaaaaa;--text3:#666660;--border:rgba(255,255,255,0.10);--border2:rgba(255,255,255,0.20)}
+    }
+    *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+    html,body{height:100%;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text)}
+    #app{display:flex;flex-direction:column;height:100dvh;max-width:820px;margin:0 auto}
+    #topbar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:0.5px solid var(--border);background:var(--bg2);flex-shrink:0;flex-wrap:wrap}
+    #doc-name{flex:1;font-size:14px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:80px}
+    .icon-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:0.5px solid var(--border2);border-radius:var(--radius);background:transparent;cursor:pointer;color:var(--text2);flex-shrink:0}
+    .icon-btn:active{background:var(--bg3)}
+    #font-slider{width:65px;accent-color:var(--purple)}
+    .flabel{font-size:12px;color:var(--text3)}
+    /* Voice badge */
+    #voice-badge{padding:4px 10px;border-radius:99px;font-size:11px;font-weight:700;flex-shrink:0;border:0.5px solid}
+    #voice-badge.ok{background:#dcfce7;color:#16a34a;border-color:#bbf7d0}
+    #voice-badge.warn{background:#fef9c3;color:#854d0e;border-color:#fde047}
+    #voice-badge.loading{background:var(--bg3);color:var(--text3);border-color:var(--border)}
+    /* Banner */
+    #banner{display:none;align-items:flex-start;gap:10px;padding:12px 16px;background:#fef3c7;border-bottom:1px solid #f59e0b;font-size:13px;line-height:1.6;color:#78350f;flex-shrink:0}
+    #banner-msg{flex:1}
+    #banner-close{background:none;border:none;cursor:pointer;font-size:20px;color:#78350f;flex-shrink:0;padding:0;line-height:1}
+    /* Content */
+    #content-area{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:24px 20px}
+    #drop-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:380px;border:2px dashed var(--border2);border-radius:var(--radius-lg);padding:32px;text-align:center}
+    #drop-zone svg{width:54px;height:54px;color:var(--text3)}
+    #drop-zone h2{font-size:19px;font-weight:600;color:var(--text)}
+    #drop-zone p{font-size:14px;color:var(--text2);max-width:290px;line-height:1.65}
+    #open-btn-main{padding:13px 30px;border-radius:var(--radius);background:var(--purple);color:#fff;border:none;cursor:pointer;font-size:15px;font-weight:600}
+    #open-btn-main:active{background:var(--purple-dark)}
+    .fmt-row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+    .fmt{padding:4px 12px;border-radius:99px;background:var(--bg3);font-size:12px;font-weight:500;color:var(--text2);border:0.5px solid var(--border)}
+    #loading{display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;min-height:300px}
+    .spinner{width:38px;height:38px;border:3px solid var(--border);border-top-color:var(--purple);border-radius:50%;animation:spin 0.8s linear infinite}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    #loading-msg{font-size:14px;color:var(--text2);text-align:center;max-width:260px;line-height:1.6}
+    #book-text{display:none;font-size:17px;line-height:1.9;color:var(--text2);padding-bottom:40px}
+    .sentence{border-radius:4px;padding:1px 2px;transition:background 0.15s;cursor:pointer}
+    .sentence:hover{background:var(--bg3)}
+    .sentence.speaking{background:var(--purple);color:#fff}
+    /* Player */
+    #player{display:none;flex-direction:column;gap:10px;padding:12px 18px;border-top:0.5px solid var(--border);background:var(--bg2);flex-shrink:0}
+    #player.visible{display:flex}
+    #progress-track{width:100%;height:5px;background:var(--bg3);border-radius:99px;cursor:pointer}
+    #progress-fill{height:100%;background:var(--purple);border-radius:99px;width:0%;transition:width 0.2s;pointer-events:none}
+    #controls-row{display:flex;align-items:center;gap:10px}
+    #play-btn{display:inline-flex;align-items:center;justify-content:center;width:50px;height:50px;border-radius:50%;background:var(--purple);color:#fff;border:none;cursor:pointer;flex-shrink:0}
+    #play-btn:active{background:var(--purple-dark)}
+    #play-btn svg{width:24px;height:24px}
+    .ctrl-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border:0.5px solid var(--border2);border-radius:var(--radius);background:transparent;cursor:pointer;color:var(--text2)}
+    .ctrl-btn svg{width:20px;height:20px}
+    .ctrl-btn:active{background:var(--bg3)}
+    #speed-btn{padding:6px 12px;border:0.5px solid var(--border2);border-radius:var(--radius);background:transparent;cursor:pointer;font-size:13px;font-weight:700;color:var(--text2)}
+    #sent-count{flex:1;font-size:12px;color:var(--text3);text-align:right}
+    /* Settings */
+    #settings-panel{display:none;flex-direction:column;gap:10px;padding:12px 18px;border-top:0.5px solid var(--border);background:var(--bg2);flex-shrink:0}
+    #settings-panel.visible{display:flex}
+    .srow{display:flex;align-items:center;gap:10px}
+    .srow label{font-size:13px;color:var(--text2);min-width:80px}
+    .srow input[type=range]{flex:1;accent-color:var(--purple)}
+    .srow span{font-size:13px;color:var(--text2);min-width:40px}
+    .srow select{flex:1;padding:6px 8px;border:0.5px solid var(--border2);border-radius:var(--radius);background:var(--bg);color:var(--text);font-size:13px}
+  </style>
+</head>
+<body>
+<div id="app">
+
+  <div id="topbar">
+    <button class="icon-btn" id="open-file-tb" title="Deschide fișier">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+    </button>
+    <span id="doc-name">Niciun fișier deschis</span>
+    <div id="voice-badge" class="loading">⏳ voce…</div>
+    <span class="flabel" style="font-size:13px">A</span>
+    <input type="range" id="font-slider" min="13" max="26" value="17" step="1">
+    <span class="flabel" style="font-size:18px">A</span>
+    <button class="icon-btn" id="settings-toggle" title="Setări">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+  </div>
+
+  <!-- Install voice banner -->
+  <div id="banner">
+    <span id="banner-msg"></span>
+    <button id="banner-close">×</button>
+  </div>
+
+  <div id="content-area">
+    <div id="drop-zone">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>
+        <line x1="12" y1="9" x2="12" y2="15"/><polyline points="9 12 12 9 15 12"/>
+      </svg>
+      <h2>Adaugă o carte PDF</h2>
+      <p>Selectează un fișier PDF sau TXT și aplicația îl va citi cu voce tare în română.</p>
+      <button id="open-btn-main">📂 Alege fișier</button>
+      <div class="fmt-row"><span class="fmt">PDF</span><span class="fmt">TXT</span></div>
+    </div>
+    <div id="loading"><div class="spinner"></div><div id="loading-msg">Se procesează…</div></div>
+    <div id="book-text"></div>
+  </div>
+
+  <div id="settings-panel">
+    <div class="srow">
+      <label>Voce</label>
+      <select id="voice-select"></select>
+    </div>
+    <div class="srow"><label>Viteză</label><input type="range" id="rate-slider" min="0.5" max="1.8" step="0.05" value="0.95"><span id="rate-val">0.95×</span></div>
+    <div class="srow"><label>Volum</label><input type="range" id="vol-slider" min="0" max="1" step="0.05" value="1"><span id="vol-val">100%</span></div>
+    <div class="srow"><label>Înălțime</label><input type="range" id="pitch-slider" min="0.5" max="2" step="0.1" value="1"><span id="pitch-val">1.0</span></div>
+  </div>
+
+  <div id="player">
+    <div id="progress-track"><div id="progress-fill"></div></div>
+    <div id="controls-row">
+      <button class="ctrl-btn" id="restart-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+      </button>
+      <button class="ctrl-btn" id="back-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+      </button>
+      <button id="play-btn">
+        <svg id="play-icon" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+      </button>
+      <button class="ctrl-btn" id="fwd-btn">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+      </button>
+      <button id="speed-btn">0.95×</button>
+      <span id="sent-count">0 / 0</span>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="file-input" accept=".pdf,.txt" style="display:none">
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── State ──────────────────────────────────────────────
+let sentences = [], sentIndex = 0, isPlaying = false;
+let currentRate = 0.95, currentVoice = null, allVoices = [];
+const speeds = [0.7, 0.85, 0.95, 1.0, 1.1, 1.25, 1.5];
+let speedIdx = 2;
+
+// ── Elements ───────────────────────────────────────────
+const $ = id => document.getElementById(id);
+const fileInput    = $('file-input');
+const bookText     = $('book-text');
+const player       = $('player');
+const playIcon     = $('play-icon');
+const progressFill = $('progress-fill');
+const sentCount    = $('sent-count');
+const docName      = $('doc-name');
+const speedBtn     = $('speed-btn');
+const voiceBadge   = $('voice-badge');
+const voiceSelect  = $('voice-select');
+const banner       = $('banner');
+const bannerMsg    = $('banner-msg');
+const settingsPanel= $('settings-panel');
+const progressTrack= $('progress-track');
+const rateSlider   = $('rate-slider');
+const rateVal      = $('rate-val');
+const volSlider    = $('vol-slider');
+const volVal       = $('vol-val');
+const pitchSlider  = $('pitch-slider');
+const pitchVal     = $('pitch-val');
+const fontSlider   = $('font-slider');
+
+// ── Voice setup ────────────────────────────────────────
+function getOS() {
+  const ua = navigator.userAgent;
+  if (/android/i.test(ua)) return 'android';
+  if (/iphone|ipad/i.test(ua)) return 'ios';
+  if (/windows/i.test(ua)) return 'windows';
+  return 'other';
+}
+
+function buildVoiceList() {
+  allVoices = speechSynthesis.getVoices();
+  if (!allVoices.length) return;
+
+  const ro = allVoices.filter(v => v.lang && v.lang.toLowerCase().startsWith('ro'));
+  const others = allVoices.filter(v => !v.lang || !v.lang.toLowerCase().startsWith('ro'));
+
+  voiceSelect.innerHTML = '';
+  const addGroup = (label, voices) => {
+    if (!voices.length) return;
+    const g = document.createElement('optgroup');
+    g.label = label;
+    voices.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v.name;
+      o.textContent = v.name + ' (' + v.lang + ')';
+      g.appendChild(o);
+    });
+    voiceSelect.appendChild(g);
+  };
+  addGroup('🇷🇴 Română', ro);
+  addGroup('Alte limbi', others);
+
+  if (ro.length) {
+    currentVoice = ro[0];
+    voiceSelect.value = ro[0].name;
+    voiceBadge.textContent = '🇷🇴 ' + ro[0].name.split(' ')[0];
+    voiceBadge.className = 'ok';
+    banner.style.display = 'none';
+  } else {
+    currentVoice = allVoices[0] || null;
+    voiceBadge.textContent = '⚠️ Fără voce RO';
+    voiceBadge.className = 'warn';
+    showInstallBanner();
+  }
+}
+
+function showInstallBanner() {
+  const os = getOS();
+  const instructions = {
+    android: '⚠️ Voce română negăsită. Pe Android: <b>Setări → Gestionare generală → Limbă → Text-to-speech → Google TTS → ⚙ → Descarcă limbi → Română</b>. Repornește Chrome după instalare.',
+    ios:     '⚠️ Voce română negăsită. Pe iPhone/iPad: <b>Setări → Accesibilitate → Conținut vorbit → Voci → Română</b> → descarcă o voce. Repornește Safari.',
+    windows: '⚠️ Voce română negăsită. Pe Windows: <b>Setări → Oră și limbă → Vorbire → Adaugă voci → Română</b>. Repornește browserul după instalare.',
+    other:   '⚠️ Voce română negăsită. Instalează o voce TTS română din setările sistemului, apoi repornește browserul.'
+  };
+  bannerMsg.innerHTML = instructions[os] || instructions.other;
+  banner.style.display = 'flex';
+}
+
+// Voices load asynchronously — try multiple times
+function tryLoadVoices(attempts) {
+  const v = speechSynthesis.getVoices();
+  if (v.length > 0) { buildVoiceList(); return; }
+  if (attempts > 0) setTimeout(() => tryLoadVoices(attempts - 1), 400);
+  else { voiceBadge.textContent = '⚠️ Fără voce'; voiceBadge.className = 'warn'; showInstallBanner(); }
+}
+
+speechSynthesis.onvoiceschanged = buildVoiceList;
+tryLoadVoices(10);
+
+$('banner-close').onclick = () => banner.style.display = 'none';
+
+voiceSelect.onchange = () => {
+  currentVoice = allVoices.find(v => v.name === voiceSelect.value) || null;
+  if (currentVoice && currentVoice.lang.toLowerCase().startsWith('ro')) {
+    voiceBadge.textContent = '🇷🇴 ' + currentVoice.name.split(' ')[0];
+    voiceBadge.className = 'ok';
+  } else {
+    voiceBadge.textContent = '⚠️ ' + (currentVoice ? currentVoice.lang : '?');
+    voiceBadge.className = 'warn';
+  }
+};
+
+// ── Settings ───────────────────────────────────────────
+$('settings-toggle').onclick = () => settingsPanel.classList.toggle('visible');
+fontSlider.oninput   = () => bookText.style.fontSize = fontSlider.value + 'px';
+rateSlider.oninput   = () => { currentRate = parseFloat(rateSlider.value); rateVal.textContent = currentRate.toFixed(2) + '×'; speedBtn.textContent = currentRate.toFixed(2) + '×'; };
+volSlider.oninput    = () => volVal.textContent  = Math.round(volSlider.value * 100) + '%';
+pitchSlider.oninput  = () => pitchVal.textContent = parseFloat(pitchSlider.value).toFixed(1);
+
+speedBtn.onclick = () => {
+  speedIdx = (speedIdx + 1) % speeds.length;
+  currentRate = speeds[speedIdx];
+  speedBtn.textContent = currentRate + '×';
+  rateSlider.value = currentRate;
+  rateVal.textContent = currentRate + '×';
+  if (isPlaying) { stopSpeech(); playSentence(sentIndex); }
+};
+
+// ── File handling ──────────────────────────────────────
+$('open-btn-main').onclick  = () => fileInput.click();
+$('open-file-tb').onclick   = () => fileInput.click();
+fileInput.onchange = e => { const f = e.target.files[0]; if (f) openFile(f); fileInput.value = ''; };
+
+const contentArea = $('content-area');
+contentArea.addEventListener('dragover', e => e.preventDefault());
+contentArea.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) openFile(f); });
+
+function openFile(f) {
+  f.name.toLowerCase().endsWith('.pdf') ? readPdf(f) : readTxt(f);
+}
+
+function showLoading(msg) {
+  $('drop-zone').style.display = 'none';
+  bookText.style.display = 'none';
+  const l = $('loading'); l.style.display = 'flex';
+  $('loading-msg').textContent = msg;
+}
+function hideLoading() { $('loading').style.display = 'none'; }
+
+async function readPdf(file) {
+  stopSpeech(); showLoading('Se procesează PDF-ul…'); docName.textContent = file.name;
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    let full = '';
+    for (let i = 1; i <= pdf.numPages; i++) {
+      $('loading-msg').textContent = `Pagina ${i} din ${pdf.numPages}…`;
+      const pg = await pdf.getPage(i);
+      const ct = await pg.getTextContent();
+      full += ct.items.map(it => it.str).join(' ') + ' ';
+    }
+    hideLoading(); renderText(full, file.name);
+  } catch(e) {
+    hideLoading(); $('drop-zone').style.display = 'flex';
+    alert('Nu am putut citi PDF-ul. Încearcă alt fișier.');
+  }
+}
+
+function readTxt(file) {
+  stopSpeech(); showLoading('Se încarcă…'); docName.textContent = file.name;
+  const r = new FileReader();
+  r.onload = e => { hideLoading(); renderText(e.target.result, file.name); };
+  r.onerror = () => { hideLoading(); $('drop-zone').style.display = 'flex'; };
+  r.readAsText(file, 'UTF-8');
+}
+
+// ── Text rendering ─────────────────────────────────────
+function splitSentences(text) {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  const raw = clean.match(/[^.!?]+[.!?]+\s*/g) || [clean];
+  const chunks = []; let buf = '';
+  for (const s of raw) {
+    if ((buf + s).length > 220 && buf.length > 0) { chunks.push(buf.trim()); buf = s; }
+    else buf += s;
+  }
+  if (buf.trim()) chunks.push(buf.trim());
+  return chunks.filter(c => c.length > 1);
+}
+
+function esc(t) { return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function renderText(text, name) {
+  docName.textContent = name;
+  sentences = splitSentences(text);
+  sentIndex = 0;
+  bookText.innerHTML = sentences.map((s,i) =>
+    `<span class="sentence" id="s${i}" data-i="${i}">${esc(s)} </span>`
+  ).join('');
+  bookText.querySelectorAll('.sentence').forEach(el => {
+    el.onclick = () => { stopSpeech(); sentIndex = parseInt(el.dataset.i); playSentence(sentIndex); };
+  });
+  bookText.style.fontSize = fontSlider.value + 'px';
+  bookText.style.display = 'block';
+  player.classList.add('visible');
+  updateProgress();
+}
+
+// ── Speech ─────────────────────────────────────────────
+function playSentence(idx) {
+  if (idx >= sentences.length) { stopSpeech(); return; }
+  // Cancel any ongoing speech
+  speechSynthesis.cancel();
+
+  isPlaying = true; setPlayIcon(false);
+  highlightSentence(idx); updateProgress();
+
+  const utt = new SpeechSynthesisUtterance(sentences[idx]);
+  utt.lang   = 'ro-RO';
+  utt.rate   = currentRate;
+  utt.volume = parseFloat(volSlider.value);
+  utt.pitch  = parseFloat(pitchSlider.value);
+  if (currentVoice) utt.voice = currentVoice;
+
+  utt.onend   = () => { if (!isPlaying) return; sentIndex = idx + 1; playSentence(sentIndex); };
+  utt.onerror = (e) => {
+    if (e.error === 'interrupted' || e.error === 'canceled') return;
+    if (!isPlaying) return;
+    sentIndex = idx + 1; playSentence(sentIndex);
+  };
+
+  // Chrome bug workaround: long utterances stop. Use a keepalive.
+  speechSynthesis.speak(utt);
+  keepAlive(utt);
+}
+
+// Chrome on Android sometimes pauses TTS after ~15s — this fixes it
+function keepAlive(utt) {
+  const interval = setInterval(() => {
+    if (!isPlaying || !speechSynthesis.speaking) { clearInterval(interval); return; }
+    if (speechSynthesis.paused) speechSynthesis.resume();
+  }, 5000);
+  utt.onend = () => { clearInterval(interval); if (!isPlaying) return; sentIndex++; playSentence(sentIndex); };
+  utt.onerror = (e) => { clearInterval(interval); if (e.error==='interrupted'||e.error==='canceled') return; if (!isPlaying) return; sentIndex++; playSentence(sentIndex); };
+}
+
+function stopSpeech() {
+  isPlaying = false;
+  speechSynthesis.cancel();
+  setPlayIcon(true);
+  document.querySelectorAll('.sentence.speaking').forEach(el => el.classList.remove('speaking'));
+}
+
+function highlightSentence(idx) {
+  document.querySelectorAll('.sentence.speaking').forEach(el => el.classList.remove('speaking'));
+  const el = document.getElementById('s' + idx);
+  if (el) { el.classList.add('speaking'); el.scrollIntoView({ behavior:'smooth', block:'center' }); }
+}
+
+function setPlayIcon(play) {
+  playIcon.innerHTML = play
+    ? '<polygon points="5 3 19 12 5 21 5 3"/>'
+    : '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
+}
+
+function updateProgress() {
+  if (!sentences.length) { progressFill.style.width='0%'; sentCount.textContent='0 / 0'; return; }
+  progressFill.style.width = Math.round((sentIndex/sentences.length)*100) + '%';
+  sentCount.textContent = (sentIndex+1) + ' / ' + sentences.length;
+}
+
+// ── Controls ───────────────────────────────────────────
+$('play-btn').onclick     = () => { if (!sentences.length) return; isPlaying ? stopSpeech() : playSentence(sentIndex); };
+$('restart-btn').onclick  = () => { stopSpeech(); sentIndex=0; updateProgress(); playSentence(0); };
+$('back-btn').onclick     = () => { stopSpeech(); sentIndex=Math.max(0,sentIndex-1); updateProgress(); highlightSentence(sentIndex); playSentence(sentIndex); };
+$('fwd-btn').onclick      = () => { stopSpeech(); sentIndex=Math.min(sentences.length-1,sentIndex+1); updateProgress(); highlightSentence(sentIndex); playSentence(sentIndex); };
+
+progressTrack.onclick = function(e) {
+  if (!sentences.length) return;
+  const pct = (e.clientX - this.getBoundingClientRect().left) / this.offsetWidth;
+  stopSpeech(); sentIndex = Math.floor(pct * sentences.length);
+  updateProgress(); highlightSentence(sentIndex); playSentence(sentIndex);
+};
+</script>
+</body>
+</html>
